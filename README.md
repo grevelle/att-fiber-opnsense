@@ -163,6 +163,14 @@ Check: `ping6 -S <WAN ia-na addr> 2001:4860:4860::8888` gets no replies, while s
 
 Fix (tested on 26.7.9_3): tick **Request only an IPv6 prefix** on WAN. `/var/etc/dhcp6c.conf` drops `send ia-na`, AT&T still returns the same `/60`, and router-originated IPv6 then works. Alternative: **System → Settings → General → Prefer IPv4 over IPv6**. This is a trade-off against gotcha 3: keep IA_NA only if you need it to match the BGW exactly.
 
+### 7) Two router-advertisement daemons on the LAN
+
+With LAN on **Track interface**, OPNsense auto-starts `radvd` (Managed + Other flags, i.e. DHCPv6) while the default dnsmasq also sends RAs (SLAAC). Clients get conflicting RAs and `radvd` logs `our AdvCurHopLimit on igb1 doesn't agree with fe80::…` (the other "router" is the box itself).
+
+Check: `pgrep -lf 'radvd|dnsmasq'` shows both, and `grep enable-ra /usr/local/etc/dnsmasq.conf` is set.
+
+Fix: **Interfaces → LAN → Track IPv6 Interface → Manual configuration → tick "Allow manual adjustment of DHCPv6 and Router Advertisements"** (`dhcpd6track6allowoverride`) and leave Router Advertisements disabled in **Services → Router Advertisements**. `radvd` stops, dnsmasq keeps sending RAs, and LAN IPv6 keeps working (clients may re-learn the default route within ~20 s).
+
 ---
 
 ## Config templates
@@ -187,6 +195,7 @@ See [`conf/`](conf/) and [`scripts/`](scripts/). Root shell on OPNsense is often
 | IPv6 dies after cold reboot | DUID + vlanprio keys + reconfigure-after-EAP |
 | WAN `ping6` fails | Test from LAN GUA instead |
 | Firmware check / `pkg update` hangs on IPv4-fine mirror | IA_NA address is unrouted; see gotcha 6 |
+| `radvd` logs "AdvCurHopLimit … doesn't agree" | radvd and dnsmasq both sending RAs; see gotcha 7 |
 | Hook runs while still on BGW | `chmod 644` the early hook until ONT cutover |
 
 ---
