@@ -155,6 +155,14 @@ configctl interface reconfigure wan
 
 `chmod 644` while behind the BGW so the hook does not fight that path. `chmod +x` only when the WAN NIC is on the ONT.
 
+### 6) Firmware updates hang (router-originated IPv6 is dead)
+
+With `send ia-na` on, AT&T hands the router a WAN address (`2001:506:…::1/128`) that it never routes replies to. LAN clients are fine (they use the delegated `2600:…` prefix), but traffic the router itself starts (`pkg`, `fetch`, firmware checks) prefers IPv6, sources from that WAN address, and sits until it times out.
+
+Check: `ping6 -S <WAN ia-na addr> 2001:4860:4860::8888` gets no replies, while sourcing from the LAN GUA does.
+
+Fix (tested on 26.7.9_3): tick **Request only an IPv6 prefix** on WAN. `/var/etc/dhcp6c.conf` drops `send ia-na`, AT&T still returns the same `/60`, and router-originated IPv6 then works. Alternative: **System → Settings → General → Prefer IPv4 over IPv6**. This is a trade-off against gotcha 3: keep IA_NA only if you need it to match the BGW exactly.
+
 ---
 
 ## Config templates
@@ -178,6 +186,7 @@ See [`conf/`](conf/) and [`scripts/`](scripts/). Root shell on OPNsense is often
 | dhcp6 Solicit forever | DUID location, `dhcp6vlanprio=1`, prefix hint `/60` |
 | IPv6 dies after cold reboot | DUID + vlanprio keys + reconfigure-after-EAP |
 | WAN `ping6` fails | Test from LAN GUA instead |
+| Firmware check / `pkg update` hangs on IPv4-fine mirror | IA_NA address is unrouted; see gotcha 6 |
 | Hook runs while still on BGW | `chmod 644` the early hook until ONT cutover |
 
 ---
